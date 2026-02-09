@@ -494,6 +494,10 @@
                     <p class="text-slate-400 text-sm mb-10 leading-relaxed">Export your entire local database to a secure JSON file. Use this to transfer data between browsers or keep a hard-copy backup of your performance.</p>
                     <div class="space-y-3 mt-auto">
                         <button onclick="exportData()" class="w-full bg-blue-600 hover:bg-blue-500 py-4 rounded-xl font-bold transition-all shadow-lg shadow-blue-900/10">Download Journal (.json)</button>
+                        <label class="w-full block bg-white/5 hover:bg-white/10 py-3 rounded-xl font-bold transition-all border border-white/10 text-center cursor-pointer">
+                            Import Backup (.json)
+                            <input type="file" id="backup-import-file" class="hidden" accept=".json,application/json" onchange="importBackupData(event)">
+                        </label>
                         <button onclick="setupAutoFileBackup()" class="w-full bg-white/5 hover:bg-white/10 py-3 rounded-xl font-bold transition-all border border-white/10">Enable Auto File Backup</button>
                         <button onclick="exportFullDiskBackup()" class="w-full bg-white/5 hover:bg-white/10 py-3 rounded-xl font-bold transition-all border border-white/10">Save Full Disk Backup</button>
                         <p id="auto-backup-status" class="text-xs text-slate-500">Auto file backup folder: not set</p>
@@ -823,6 +827,14 @@
         let inactivityListenersBound = false;
         const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
         const RELEASE_NOTES_BASE = [
+            {
+                version: '1.1.5',
+                date: '2026-02-09',
+                changes: [
+                    'Added JSON backup import in Sync & Import.',
+                    'Import now merges trades with duplicate detection, supports journal entries, and merges account metadata.'
+                ]
+            },
             {
                 version: '1.1.4',
                 date: '2026-02-09',
@@ -3509,6 +3521,131 @@
             a.download = `trading_journal_backup_${new Date().toISOString().split('T')[0]}.json`;
             a.click();
         };
+
+        const buildTradeSignature = (trade) => {
+            const accountId = String(trade.accountId || 'default');
+            const symbol = String(trade.symbol || '').toUpperCase();
+            const date = String(trade.date || '');
+            const side = String(trade.side || '');
+            const qty = Number(parseFloat(trade.qty) || 0).toFixed(8);
+            const entry = Number(parseFloat(trade.entryPrice) || 0).toFixed(8);
+            const exit = Number(parseFloat(trade.exitPrice) || 0).toFixed(8);
+            const pnl = Number(parseFloat(trade.pnl) || 0).toFixed(8);
+            const entryTime = normalizeTime(trade.entryTime);
+            const exitTime = normalizeTime(trade.exitTime);
+            const setup = String(trade.setup || '');
+            return [accountId, symbol, date, side, qty, entry, exit, pnl, entryTime, exitTime, setup].join('|');
+        };
+
+        const importBackupData = (e) => {
+            if (blockIfReadOnly('import backups')) return;
+            const file = e?.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (event) => {
+                try {
+                    const parsed = JSON.parse(String(event?.target?.result || '{}'));
+                    const importedTradesRaw = Array.isArray(parsed?.trades) ? parsed.trades : [];
+                    const importedJournalsRaw = Array.isArray(parsed?.journals) ? parsed.journals : [];
+                    const importedAccountsRaw = Array.isArray(parsed?.accounts) ? parsed.accounts : [];
+
+                    const existingTrades = await idbGetAll(STORE_TRADES);
+                    const existingSignatures = new Set((existingTrades || []).map(buildTradeSignature));
+
+                    const importedTrades = importedTradesRaw
+                        .filter(t => t && t.symbol && t.date)
+                        .map(t => {
+                            const accountId = String(t.accountId || currentAccountId || 'default');
+                            return {
+                                accountId,
+                                symbol: String(t.symbol || '').toUpperCase(),
+                                date: String(t.date || ''),
+                                side: String(t.side || 'Long'),
+                                qty: parseFloat(t.qty) || 0,
+                                entryPrice: parseFloat(t.entryPrice) || 0,
+                                exitPrice: parseFloat(t.exitPrice) || 0,
+                                pnl: parseFloat(t.pnl) || 0,
+                                setup: String(t.setup || 'Manual'),
+                                memo: String(t.memo || ''),
+                                entryTime: normalizeTime(t.entryTime),
+                                exitTime: normalizeTime(t.exitTime),
+                                riskAmount: (Number.isFinite(parseFloat(t.riskAmount)) && parseFloat(t.riskAmount) > 0) ? parseFloat(t.riskAmount) : ''
+                            };
+                        });
+
+                    const uniqueTrades = [];
+                    importedTrades.forEach((t) => {
+                        const sig = buildTradeSignature(t);
+                        if (existingSignatures.has(sig)) return;
+                        existingSignatures.add(sig);
+                        uniqueTrades.push(t);
+                    });
+
+                    const normalizedAccounts = importedAccountsRaw
+                        .filter(a => a && a.id && a.name)
+                        .map(a => ({ id: String(a.id), name: String(a.name) }));
+                    const tradeAccountIds = Array.from(new Set(importedTrades.map(t => String(t.accountId || 'default'))));
+                    const accountMap = new Map(accounts.map(a => [a.id, a]));
+                    normalizedAccounts.forEach(a => accountMap.set(a.id, a));
+                    tradeAccountIds.forEach(id => {
+                        if (!accountMap.has(id)) accountMap.set(id, { id, name: id === 'default' ? 'Paper Trading' : id });
+                    });
+                    const mergedAccounts = Array.from(accountMap.values());
+
+                    let addedTrades = 0;
+                    let addedJournals = 0;
+                    const tx = db.transaction([STORE_TRADES, STORE_JOURNALS, STORE_SETTINGS], 'readwrite');
+                    const tradesStore = tx.objectStore(STORE_TRADES);
+                    const journalsStore = tx.objectStore(STORE_JOURNALS);
+                    const settingsStore = tx.objectStore(STORE_SETTINGS);
+
+                    uniqueTrades.forEach((t) => {
+                        tradesStore.add(t);
+                        addedTrades += 1;
+                    });
+
+                    importedJournalsRaw.forEach((j) => {
+                        if (!j || !j.date) return;
+                        const jDate = String(j.journalDate || '').trim();
+                        const keyDate = String(j.date || '').trim();
+                        const compositeDate = keyDate.includes('::')
+                            ? keyDate
+                            : `${currentAccountId || 'default'}::${jDate || keyDate}`;
+                        journalsStore.put({
+                            date: compositeDate,
+                            journalDate: jDate || compositeDate.split('::').pop(),
+                            notes: String(j.notes || ''),
+                            images: Array.isArray(j.images) ? j.images : []
+                        });
+                        addedJournals += 1;
+                    });
+
+                    settingsStore.put(mergedAccounts, ACCOUNTS_KEY);
+                    if (parsed?.startingBalance !== undefined && parsed?.startingBalance !== null) {
+                        settingsStore.put(parseFloat(parsed.startingBalance) || 0, `startingBalance_${currentAccountId || 'default'}`);
+                    }
+
+                    tx.oncomplete = () => {
+                        accounts = mergedAccounts;
+                        renderAccountSelector();
+                        loadSettings();
+                        loadTrades();
+                        initJournalState();
+                        alert(`Backup import complete: added ${addedTrades} trade(s), processed ${addedJournals} journal entr${addedJournals === 1 ? 'y' : 'ies'}.`);
+                        if (e?.target) e.target.value = '';
+                    };
+                    tx.onerror = () => {
+                        alert('Backup import failed due to a database write error.');
+                        if (e?.target) e.target.value = '';
+                    };
+                } catch (err) {
+                    alert('Invalid backup file. Please select a valid JSON export.');
+                    if (e?.target) e.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        };
+        window.importBackupData = importBackupData;
 
         // Initialize App
         window.onload = initDB;
