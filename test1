@@ -1,0 +1,10 @@
+<!-- Hourly P&L -->
+<div class="card p-8">
+  <div class="flex items-center justify-between mb-6">
+    <h3 class="text-sm font-bold text-slate-300 uppercase tracking-wider">P&L by Hour</h3>
+    <div class="text-[10px] font-mono text-slate-500">SOURCE: EXIT TIME → FALLBACK ENTRY TIME</div>
+  </div>
+  <div class="h-[320px]">
+    <canvas id="hourPnLChart"></canvas>
+  </div>
+</div>

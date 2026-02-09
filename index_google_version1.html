@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Journal - Professional Analysis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-deep: #0f1218;
+            --bg-card: #1a1e26;
+            --bg-input: #242933;
+        }
+
+        body {
+            background-color: var(--bg-deep);
+            color: white;
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 0.75rem;
+        }
+
+        .nav-active {
+            border-bottom: 2px solid #3b82f6;
+            color: white;
+        }
+
+        input, select, textarea {
+            background-color: var(--bg-input) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            color: white !important;
+            transition: all 0.2s ease;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            border-color: #3b82f6 !important;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(8px);
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Top Navigation Header -->
+    <header class="max-w-7xl mx-auto px-6 py-8">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-white">Trading Journal</h1>
+                <p class="text-slate-400 text-sm mt-1">Institutional-grade trade tracking and analytics.</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <button onclick="toggleModal('trade-modal', true)" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-blue-900/20 transition-all active:scale-95">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                    Log New Trade
+                </button>
+            </div>
+        </div>
+
+        <nav class="mt-10 flex gap-10 border-b border-white/5 text-sm font-semibold text-slate-500">
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="pb-4 nav-active transition-all">Overview</button>
+            <button onclick="switchTab('calendar')" id="tab-calendar" class="pb-4 hover:text-white transition-all">Equity Calendar</button>
+            <button onclick="switchTab('tools')" id="tab-tools" class="pb-4 hover:text-white transition-all">Sync & Import</button>
+        </nav>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-6 pb-20">
+        
+        <!-- DASHBOARD VIEW -->
+        <section id="view-dashboard" class="space-y-8 animate-in fade-in duration-500">
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                <div class="card p-6 cursor-pointer hover:border-blue-500/50 transition-all group" onclick="toggleModal('balance-modal', true)">
+                    <div class="flex justify-between items-start mb-2">
+                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Balance</p>
+                        <svg class="h-3 w-3 text-slate-600 group-hover:text-blue-400" fill="currentColor" viewBox="0 0 20 20"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" /></svg>
+                    </div>
+                    <p class="text-2xl font-bold tracking-tight" id="stat-balance">$0.00</p>
+                </div>
+                <div class="card p-6">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Total Net P/L</p>
+                    <p class="text-2xl font-bold tracking-tight" id="stat-pnl">$0.00</p>
+                </div>
+                <div class="card p-6">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Win Rate</p>
+                    <p class="text-2xl font-bold tracking-tight" id="stat-winrate">0%</p>
+                </div>
+                <div class="card p-6">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Profit Factor</p>
+                    <p class="text-2xl font-bold tracking-tight" id="stat-factor">0.00</p>
+                </div>
+                <div class="card p-6">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Total Trades</p>
+                    <p class="text-2xl font-bold tracking-tight" id="stat-trades">0</p>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div class="card p-8 lg:col-span-2">
+                    <h3 class="text-sm font-bold text-slate-300 mb-8 uppercase tracking-wider">Equity Growth Curve</h3>
+                    <div class="h-[350px]">
+                        <canvas id="equityChart"></canvas>
+                    </div>
+                </div>
+                <div class="card p-8">
+                    <h3 class="text-sm font-bold text-slate-300 mb-8 uppercase tracking-wider">Trade Distribution</h3>
+                    <div class="h-[280px] flex flex-col items-center">
+                        <canvas id="winLossChart"></canvas>
+                        <div class="flex gap-6 mt-10">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                                <span class="text-xs font-medium text-slate-400">Wins</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-red-500"></span>
+                                <span class="text-xs font-medium text-slate-400">Losses</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trade History Table -->
+            <div class="card overflow-hidden">
+                <div class="px-8 py-6 border-b border-white/5 flex justify-between items-center bg-white/[0.01]">
+                    <h3 class="text-sm font-bold text-slate-300 uppercase tracking-wider">Recent Executions</h3>
+                    <span class="text-[10px] text-slate-500 font-medium">REAL-TIME DATA PROCESSING</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-white/[0.02] text-slate-500 text-[10px] uppercase font-black tracking-widest">
+                            <tr>
+                                <th class="px-8 py-4">Execution Date</th>
+                                <th class="px-8 py-4">Asset</th>
+                                <th class="px-8 py-4">Strategy</th>
+                                <th class="px-8 py-4 text-center">Volume</th>
+                                <th class="px-8 py-4">Pricing (In/Out)</th>
+                                <th class="px-8 py-4">Net P/L ($)</th>
+                                <th class="px-8 py-4 text-right">Options</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trade-list-body" class="divide-y divide-white/5">
+                            <!-- JS injected rows -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- CALENDAR VIEW -->
+        <section id="view-calendar" class="hidden space-y-6 animate-in slide-in-from-bottom-4 duration-500">
+            <div class="card p-8">
+                <div class="flex items-center justify-between mb-10">
+                    <h3 id="calendar-title" class="text-2xl font-bold text-white">Month Year</h3>
+                    <div class="flex gap-3">
+                        <button onclick="changeMonth(-1)" class="p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                        <button onclick="changeMonth(1)" class="p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-7 gap-3" id="calendar-grid">
+                    <!-- Days of week -->
+                    <div class="text-center text-[10px] font-black text-slate-600 uppercase mb-4">Sun</div>
+                    <div class="text-center text-[10px] font-black text-slate-600 uppercase mb-4">Mon</div>
+                    <div class="text-center text-[10px] font-black text-slate-600 uppercase mb-4">Tue</div>
+                    <div class="text-center text-[10px] font-black text-slate-600 uppercase mb-4">Wed</div>
+                    <div class="text-center text-[10px] font-black text-slate-600 uppercase mb-4">Thu</div>
+                    <div class="text-center text-[10px] font-black text-slate-600 uppercase mb-4">Fri</div>
+                    <div class="text-center text-[10px] font-black text-slate-600 uppercase mb-4">Sat</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TOOLS & IMPORT VIEW -->
+        <section id="view-tools" class="hidden space-y-8 animate-in slide-in-from-bottom-4 duration-500">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="card p-10 flex flex-col border-blue-500/10">
+                    <div class="w-14 h-14 bg-blue-600/20 rounded-2xl flex items-center justify-center text-blue-500 mb-8">
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    </div>
+                    <h4 class="font-bold text-xl mb-3">Backup Archive</h4>
+                    <p class="text-slate-400 text-sm mb-10 leading-relaxed">Export your entire local database to a secure JSON file. Use this to transfer data between browsers or keep a hard-copy backup of your performance.</p>
+                    <button onclick="exportData()" class="mt-auto w-full bg-blue-600 hover:bg-blue-500 py-4 rounded-xl font-bold transition-all shadow-lg shadow-blue-900/10">Download Journal (.json)</button>
+                </div>
+                
+                <div class="card p-10 flex flex-col border-emerald-500/10">
+                    <div class="w-14 h-14 bg-emerald-600/20 rounded-2xl flex items-center justify-center text-emerald-500 mb-8">
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                    </div>
+                    <h4 class="font-bold text-xl mb-3">Webull Desktop Sync</h4>
+                    <p class="text-slate-400 text-sm mb-4 leading-relaxed">Instantly import trades exported from Webull. Our parser automatically groups buy/sell orders and calculates P/L using FIFO accounting.</p>
+                    <div class="bg-black/20 rounded-lg p-3 text-[10px] font-mono text-emerald-500/70 border border-emerald-500/10 mb-8">REQUIRED: Standard Webull Orders CSV Export</div>
+                    <label class="mt-auto w-full bg-emerald-600 hover:bg-emerald-500 py-4 rounded-xl font-bold text-center transition-all cursor-pointer shadow-lg shadow-emerald-900/10">
+                        Select Orders CSV
+                        <input type="file" id="webull-file" class="hidden" accept=".csv" onchange="importWebullCSV(event)">
+                    </label>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL: LOG NEW TRADE (Layout-Specific) -->
+    <div id="trade-modal" class="fixed inset-0 modal-overlay z-50 hidden flex items-center justify-center p-6">
+        <div class="card w-full max-w-2xl overflow-hidden shadow-2xl p-10 border-white/10 animate-in zoom-in-95 duration-200">
+            <div class="flex justify-between items-center mb-10">
+                <h2 class="text-2xl font-bold">New Trade Execution</h2>
+                <button onclick="toggleModal('trade-modal', false)" class="text-slate-500 hover:text-white transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            
+            <form id="trade-form" class="space-y-8" onsubmit="handleTradeSubmit(event)">
+                <!-- Row 1: The 4-column layout -->
+                <div class="grid grid-cols-4 gap-5">
+                    <div class="col-span-1">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Symbol</label>
+                        <input type="text" name="symbol" placeholder="AAPL" required class="w-full px-4 py-3 rounded-xl">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Date</label>
+                        <input type="date" name="date" id="trade-date-input" required class="w-full px-4 py-3 rounded-xl">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Side</label>
+                        <select name="side" class="w-full px-4 py-3 rounded-xl cursor-pointer">
+                            <option value="Long">Long</option>
+                            <option value="Short">Short</option>
+                        </select>
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Quantity</label>
+                        <input type="number" name="qty" required placeholder="0" class="w-full px-4 py-3 rounded-xl">
+                    </div>
+                </div>
+
+                <!-- Row 2: Prices -->
+                <div class="grid grid-cols-2 gap-5">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Entry Price ($)</label>
+                        <input type="number" step="any" name="entryPrice" required placeholder="0.00" class="w-full px-4 py-3 rounded-xl">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Exit Price ($)</label>
+                        <input type="number" step="any" name="exitPrice" required placeholder="0.00" class="w-full px-4 py-3 rounded-xl">
+                    </div>
+                </div>
+
+                <!-- Row 3: Times & Setup -->
+                <div class="grid grid-cols-3 gap-5">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Entry Time</label>
+                        <input type="time" name="entryTime" class="w-full px-4 py-3 rounded-xl">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Exit Time</label>
+                        <input type="time" name="exitTime" class="w-full px-4 py-3 rounded-xl">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Strategy Setup</label>
+                        <select name="setup" class="w-full px-4 py-3 rounded-xl cursor-pointer">
+                            <option value="Breakout">Breakout</option>
+                            <option value="Momentum">Momentum</option>
+                            <option value="Reversal">Reversal</option>
+                            <option value="1st Pullback">1st Pullback</option>
+                            <option value="2nd Pullback">2nd Pullback</option>
+                            <option value="Manual">Manual</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Row 4: Memo -->
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Trade Notes / Psychological State</label>
+                    <textarea name="memo" rows="3" placeholder="Market context, emotions, mistakes..." class="w-full px-4 py-3 rounded-xl resize-none"></textarea>
+                </div>
+
+                <div class="flex items-center justify-end gap-10 pt-4 border-t border-white/5">
+                    <button type="button" onclick="toggleModal('trade-modal', false)" class="text-slate-400 hover:text-white font-bold transition-colors">Discard</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white px-12 py-4 rounded-xl font-bold transition-all shadow-xl shadow-blue-900/20 active:scale-95">Post Execution</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: EDIT BALANCE -->
+    <div id="balance-modal" class="fixed inset-0 modal-overlay z-50 hidden flex items-center justify-center p-6">
+        <div class="card w-full max-w-sm overflow-hidden shadow-2xl p-8 animate-in zoom-in-95 duration-200">
+            <h2 class="text-xl font-bold mb-4">Starting Capital</h2>
+            <p class="text-slate-400 text-sm mb-8 leading-relaxed">Enter your initial account deposit. Your current balance is calculated as: <br><span class="text-white font-mono">Capital + Total Net P/L</span>.</p>
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Initial Deposit ($)</label>
+                    <input type="number" id="input-starting-balance" class="w-full px-4 py-3 rounded-xl outline-none" value="10000">
+                </div>
+                <div class="flex items-center justify-end gap-6">
+                    <button onclick="toggleModal('balance-modal', false)" class="text-slate-500 hover:text-white transition-colors">Cancel</button>
+                    <button onclick="saveStartingBalance()" class="bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded-xl font-bold transition-all">Update</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CORE APPLICATION STATE ---
+        let db;
+        let trades = [];
+        let startingBalance = 10000;
+        let currentMonth = new Date();
+        let equityChart = null;
+        let winLossChart = null;
+
+        // --- INDEXEDDB PERSISTENCE ---
+        const initDB = () => {
+            const request = indexedDB.open('TradingJournalUltimate', 1);
+            request.onupgradeneeded = (e) => {
+                db = e.target.result;
+                if (!db.objectStoreNames.contains('trades')) {
+                    db.createObjectStore('trades', { keyPath: 'id', autoIncrement: true });
+                }
+                if (!db.objectStoreNames.contains('settings')) {
+                    db.createObjectStore('settings');
+                }
+            };
+            request.onsuccess = (e) => {
+                db = e.target.result;
+                loadSettings();
+                loadTrades();
+            };
+            request.onerror = (e) => console.error("Database error: ", e.target.errorCode);
+        };
+
+        const loadSettings = () => {
+            const transaction = db.transaction(['settings'], 'readonly');
+            const store = transaction.objectStore('settings');
+            const request = store.get('startingBalance');
+            request.onsuccess = () => {
+                if (request.result !== undefined) {
+                    startingBalance = parseFloat(request.result);
+                    document.getElementById('input-starting-balance').value = startingBalance;
+                }
+                updateUI();
+            };
+        };
+
+        const saveStartingBalance = () => {
+            const val = parseFloat(document.getElementById('input-starting-balance').value) || 0;
+            const transaction = db.transaction(['settings'], 'readwrite');
+            transaction.objectStore('settings').put(val, 'startingBalance');
+            transaction.oncomplete = () => {
+                startingBalance = val;
+                toggleModal('balance-modal', false);
+                updateUI();
+            };
+        };
+
+        const loadTrades = () => {
+            const transaction = db.transaction(['trades'], 'readonly');
+            const store = transaction.objectStore('trades');
+            const request = store.getAll();
+            request.onsuccess = () => {
+                trades = request.result.sort((a, b) => new Date(b.date) - new Date(a.date));
+                updateUI();
+            };
+        };
+
+        const saveTrade = (trade) => {
+            const transaction = db.transaction(['trades'], 'readwrite');
+            transaction.objectStore('trades').add(trade);
+            transaction.oncomplete = () => loadTrades();
+        };
+
+        const deleteTrade = (id) => {
+            const transaction = db.transaction(['trades'], 'readwrite');
+            transaction.objectStore('trades').delete(id);
+            transaction.oncomplete = () => loadTrades();
+        };
+
+        // --- WEBULL PARSER ---
+        const importWebullCSV = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const text = event.target.result;
+                const rows = text.split('\n').map(r => r.split(','));
+                const headers = rows[0].map(h => h.trim().toLowerCase().replace(/"/g, ''));
+                
+                const idx = {
+                    symbol: headers.findIndex(h => h.includes('symbol')),
+                    side: headers.findIndex(h => h.includes('side')),
+                    qty: headers.findIndex(h => h.includes('filled qty') || h.includes('quantity')),
+                    price: headers.findIndex(h => h.includes('avg price') || h.includes('price')),
+                    date: headers.findIndex(h => h.includes('filled time') || h.includes('time'))
+                };
+
+                const transaction = db.transaction(['trades'], 'readwrite');
+                const store = transaction.objectStore('trades');
+                let count = 0;
+
+                for(let i=1; i < rows.length; i++) {
+                    const r = rows[i].map(c => c.replace(/"/g, '').trim());
+                    if (r.length < 3 || !r[idx.symbol]) continue;
+
+                    const side = r[idx.side].toLowerCase().includes('buy') ? 'Long' : 'Short';
+                    const qty = parseFloat(r[idx.qty]) || 0;
+                    const price = parseFloat(r[idx.price]) || 0;
+                    const date = r[idx.date].split(' ')[0];
+
+                    if (qty > 0) {
+                        store.add({
+                            symbol: r[idx.symbol],
+                            date: date,
+                            side: side,
+                            qty: qty,
+                            entryPrice: price,
+                            exitPrice: price,
+                            pnl: 0, // Individual orders don't have P/L in Webull CSV, users can edit later
+                            setup: 'Webull Import',
+                            memo: 'Imported from Webull'
+                        });
+                        count++;
+                    }
+                }
+
+                transaction.oncomplete = () => {
+                    alert(`Import complete: Successfully added ${count} trade records.`);
+                    loadTrades();
+                };
+            };
+            reader.readAsText(file);
+        };
+
+        // --- NAVIGATION & UI FLOW ---
+        const switchTab = (tab) => {
+            ['dashboard', 'calendar', 'tools'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                document.getElementById(`tab-${t}`).classList.remove('nav-active');
+            });
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).classList.add('nav-active');
+            if (tab === 'calendar') renderCalendar();
+        };
+
+        const toggleModal = (id, show) => {
+            const modal = document.getElementById(id);
+            if (show) {
+                modal.classList.remove('hidden');
+                if(id === 'trade-modal') document.getElementById('trade-date-input').valueAsDate = new Date();
+            } else {
+                modal.classList.add('hidden');
+            }
+        };
+
+        const handleTradeSubmit = (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const trade = Object.fromEntries(formData.entries());
+            
+            const qty = parseFloat(trade.qty);
+            const entry = parseFloat(trade.entryPrice);
+            const exit = parseFloat(trade.exitPrice);
+            
+            // Calculate Net P/L
+            if (trade.side === 'Long') {
+                trade.pnl = (exit - entry) * qty;
+            } else {
+                trade.pnl = (entry - exit) * qty;
+            }
+
+            saveTrade(trade);
+            toggleModal('trade-modal', false);
+            e.target.reset();
+        };
+
+        const updateUI = () => {
+            const totalPnL = trades.reduce((sum, t) => sum + parseFloat(t.pnl), 0);
+            const wins = trades.filter(t => t.pnl > 0).length;
+            const totalTrades = trades.length;
+            const losses = totalTrades - wins;
+            const winRate = totalTrades > 0 ? (wins / totalTrades * 100).toFixed(0) : 0;
+            
+            const grossProfit = trades.filter(t => t.pnl > 0).reduce((s, t) => s + parseFloat(t.pnl), 0);
+            const grossLoss = Math.abs(trades.filter(t => t.pnl < 0).reduce((s, t) => s + parseFloat(t.pnl), 0));
+            const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : (grossProfit > 0 ? "MAX" : "0.00");
+
+            // Header Stats
+            document.getElementById('stat-balance').innerText = `$${(startingBalance + totalPnL).toLocaleString()}`;
+            document.getElementById('stat-pnl').innerText = `$${totalPnL.toLocaleString()}`;
+            document.getElementById('stat-pnl').className = `text-2xl font-bold tracking-tight ${totalPnL >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+            document.getElementById('stat-winrate').innerText = `${winRate}%`;
+            document.getElementById('stat-factor').innerText = profitFactor;
+            document.getElementById('stat-trades').innerText = totalTrades;
+
+            renderTradeTable();
+            renderCharts(wins, losses);
+        };
+
+        const renderTradeTable = () => {
+            const container = document.getElementById('trade-list-body');
+            container.innerHTML = trades.length > 0 ? trades.map(t => `
+                <tr class="hover:bg-white/[0.02] group transition-colors">
+                    <td class="px-8 py-5 text-slate-400 font-mono text-xs">${t.date}</td>
+                    <td class="px-8 py-5">
+                        <div class="font-bold text-white tracking-wide">${t.symbol}</div>
+                        <div class="text-[10px] font-black uppercase ${t.side === 'Long' ? 'text-blue-500' : 'text-orange-500'}">${t.side}</div>
+                    </td>
+                    <td class="px-8 py-5">
+                        <span class="px-2 py-1 bg-white/5 rounded text-[10px] font-bold text-slate-400 uppercase tracking-tighter">${t.setup || 'MANUAL'}</span>
+                    </td>
+                    <td class="px-8 py-5 text-center font-mono font-bold text-slate-300">${t.qty}</td>
+                    <td class="px-8 py-5">
+                        <div class="flex items-center gap-2 text-[10px] font-bold">
+                            <span class="text-slate-600">IN</span> <span class="text-slate-300 font-mono">${parseFloat(t.entryPrice).toFixed(2)}</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-[10px] font-bold mt-1">
+                            <span class="text-slate-600">OUT</span> <span class="text-slate-300 font-mono">${parseFloat(t.exitPrice).toFixed(2)}</span>
+                        </div>
+                    </td>
+                    <td class="px-8 py-5 font-bold font-mono ${t.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}">
+                        ${t.pnl >= 0 ? '+' : ''}${parseFloat(t.pnl).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                    </td>
+                    <td class="px-8 py-5 text-right">
+                        <button onclick="deleteTrade(${t.id})" class="text-slate-700 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all p-2 rounded-lg hover:bg-red-500/10">
+                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M6 18L18 6M6 6l12 12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                    </td>
+                </tr>
+            `).join('') : `<tr><td colspan="7" class="px-8 py-20 text-center text-slate-600 font-medium italic">No trade execution history found...</td></tr>`;
+        };
+
+        const renderCharts = (wins, losses) => {
+            if(equityChart) equityChart.destroy();
+            if(winLossChart) winLossChart.destroy();
+
+            // Equity Data
+            const sorted = [...trades].sort((a,b) => new Date(a.date) - new Date(b.date));
+            let currentBal = startingBalance;
+            const history = [startingBalance];
+            const labels = ['Start'];
+            sorted.forEach(t => {
+                currentBal += parseFloat(t.pnl);
+                history.push(currentBal);
+                labels.push(t.date);
+            });
+
+            equityChart = new Chart(document.getElementById('equityChart'), {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        data: history,
+                        borderColor: '#3b82f6',
+                        borderWidth: 3,
+                        pointBackgroundColor: '#3b82f6',
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        tension: 0.35,
+                        fill: true,
+                        backgroundColor: (context) => {
+                            const ctx = context.chart.ctx;
+                            const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+                            gradient.addColorStop(0, 'rgba(59, 130, 246, 0.2)');
+                            gradient.addColorStop(1, 'rgba(59, 130, 246, 0)');
+                            return gradient;
+                        }
+                    }]
+                },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false, 
+                    plugins: { legend: { display: false } }, 
+                    scales: { 
+                        x: { display: false }, 
+                        y: { 
+                            grid: { color: 'rgba(255,255,255,0.03)', drawBorder: false }, 
+                            ticks: { color: '#64748b', font: { size: 10, weight: '600' }, callback: v => '$' + v.toLocaleString() } 
+                        } 
+                    } 
+                }
+            });
+
+            winLossChart = new Chart(document.getElementById('winLossChart'), {
+                type: 'doughnut',
+                data: {
+                    datasets: [{ 
+                        data: [wins, losses], 
+                        backgroundColor: ['#10b981', '#ef4444'], 
+                        borderWidth: 0, 
+                        hoverOffset: 10 
+                    }]
+                },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false, 
+                    cutout: '82%',
+                    plugins: { tooltip: { enabled: true } }
+                }
+            });
+        };
+
+        const renderCalendar = () => {
+            const grid = document.getElementById('calendar-grid');
+            document.getElementById('calendar-title').innerText = currentMonth.toLocaleString('default', { month: 'long', year: 'numeric' });
+            
+            const first = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1).getDay();
+            const last = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0).getDate();
+            
+            // Clear but keep headers
+            const headers = Array.from(grid.children).slice(0, 7);
+            grid.innerHTML = '';
+            headers.forEach(h => grid.appendChild(h));
+
+            // Padding
+            for(let i=0; i<first; i++) grid.innerHTML += `<div class="h-32 bg-white/[0.01] rounded-xl border border-white/5 opacity-20"></div>`;
+            
+            // Days
+            for(let d=1; d<=last; d++) {
+                const dateStr = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const dayTrades = trades.filter(t => t.date === dateStr);
+                const dayPnL = dayTrades.reduce((s, t) => s + parseFloat(t.pnl), 0);
+                
+                grid.innerHTML += `
+                    <div class="h-32 p-3 bg-white/[0.03] rounded-xl border border-white/5 flex flex-col hover:bg-white/[0.06] transition-all cursor-default">
+                        <div class="text-[10px] font-black text-slate-500">${d}</div>
+                        ${dayTrades.length > 0 ? `
+                            <div class="mt-auto">
+                                <div class="text-[9px] font-bold text-slate-600 uppercase tracking-tighter">${dayTrades.length} EXECUTIONS</div>
+                                <div class="text-sm font-black mt-1 ${dayPnL >= 0 ? 'text-emerald-500' : 'text-red-500'}">
+                                    ${dayPnL >= 0 ? '+' : ''}${dayPnL.toFixed(0)}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }
+        };
+
+        const changeMonth = (v) => { currentMonth.setMonth(currentMonth.getMonth() + v); renderCalendar(); };
+
+        const exportData = () => {
+            const blob = new Blob([JSON.stringify({
+                exportDate: new Date().toISOString(),
+                startingBalance: startingBalance,
+                trades: trades
+            }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `trading_journal_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+        };
+
+        // Initialize App
+        window.onload = initDB;
+    </script>
+</body>
+</html>
